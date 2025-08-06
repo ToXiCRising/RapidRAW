@@ -169,6 +169,22 @@ pub fn run_gpu_processing(
     let full_texture_size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
     let float_slice = img_rgba.as_flat_samples();
     let byte_slice: &[u8] = bytemuck::cast_slice(float_slice.as_slice());
+    
+    let bytes_per_pixel = 4 * 4; // RGBA32F: 4 channels, 4 bytes each (f32)
+    let unpadded_bytes_per_row = bytes_per_pixel * width as usize;
+    let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize; // 256
+
+    let padded_bytes_per_row = ((unpadded_bytes_per_row + align - 1) / align) * align;
+    
+    //Padding buffer
+    let mut padded_data = vec![0u8; padded_bytes_per_row * height as usize];
+    for row in 0..height as usize {
+        let src_offset = row * unpadded_bytes_per_row;
+        let dst_offset = row * padded_bytes_per_row;
+
+        padded_data[dst_offset..dst_offset + unpadded_bytes_per_row]
+            .copy_from_slice(&byte_slice[src_offset..src_offset + unpadded_bytes_per_row]);
+    }
 
     let input_texture = device.create_texture(
         &wgpu::TextureDescriptor {
@@ -180,7 +196,7 @@ pub fn run_gpu_processing(
 
     let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor{
             label: Some("Float Texture Buffer"),
-            contents: byte_slice,
+            contents: &padded_data,
             usage: wgpu::BufferUsages::COPY_SRC,
         }
     );
@@ -189,12 +205,13 @@ pub fn run_gpu_processing(
         label: Some("Upload Descriptor"),
     });
 
+
     encoder.copy_buffer_to_texture(
         wgpu::ImageCopyBuffer{
             buffer: &buffer,
             layout: wgpu::ImageDataLayout{
                 offset: 0,
-                bytes_per_row: Some(u32::from(4*4*width)),
+                bytes_per_row: Some(padded_bytes_per_row as u32),
                 rows_per_image: Some(u32::from(height))
             },
         }, 
