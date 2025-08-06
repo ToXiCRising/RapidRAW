@@ -165,18 +165,59 @@ pub fn run_gpu_processing(
         module: &shader_module, entry_point: "main",
     });
 
-    let img_rgba = image.to_rgba8();
+    let img_rgba = image.to_rgba32f();
     let full_texture_size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
+    let float_slice = img_rgba.as_flat_samples();
+    let byte_slice: &[u8] = bytemuck::cast_slice(float_slice.as_slice());
 
+    let input_texture = device.create_texture(
+        &wgpu::TextureDescriptor {
+            label: Some("Full Input Texture"), size: full_texture_size, mip_level_count:1, sample_count:1,
+            dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+        }
+    );
+
+    let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor{
+            label: Some("Float Texture Buffer"),
+            contents: byte_slice,
+            usage: wgpu::BufferUsages::COPY_SRC,
+        }
+    );
+
+    let mut encoder = device.create_command_encoder( &wgpu::CommandEncoderDescriptor{
+        label: Some("Upload Descriptor"),
+    });
+
+    encoder.copy_buffer_to_texture(
+        wgpu::ImageCopyBuffer{
+            buffer: &buffer,
+            layout: wgpu::ImageDataLayout{
+                offset: 0,
+                bytes_per_row: Some(u32::from(4*4*width)),
+                rows_per_image: Some(u32::from(height))
+            },
+        }, 
+         wgpu::ImageCopyTexture{
+            texture: &input_texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        }, 
+        full_texture_size,
+    );
+
+    /*
     let input_texture = device.create_texture_with_data(
         queue,
         &wgpu::TextureDescriptor {
             label: Some("Full Input Texture"), size: full_texture_size, mip_level_count: 1, sample_count: 1,
-            dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,
+            dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba32Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
         },
-        TextureDataOrder::MipMajor, &img_rgba,
+        TextureDataOrder::MipMajor, &(img_rgba.),
     );
+    */
     let input_texture_view = input_texture.create_view(&Default::default());
 
     let mut mask_views = Vec::new();
