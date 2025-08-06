@@ -201,6 +201,8 @@ pub fn run_gpu_processing(
         }
     );
 
+    //println!("{:?}",padded_data);
+
     let mut encoder = device.create_command_encoder( &wgpu::CommandEncoderDescriptor{
         label: Some("Upload Descriptor"),
     });
@@ -224,6 +226,8 @@ pub fn run_gpu_processing(
         full_texture_size,
     );
 
+
+    queue.submit(Some(encoder.finish()));
     /*
     let input_texture = device.create_texture_with_data(
         queue,
