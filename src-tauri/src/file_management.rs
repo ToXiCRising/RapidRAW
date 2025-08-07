@@ -495,6 +495,17 @@ pub async fn generate_thumbnails(
     .map_err(|e| e.to_string())?
 }
 
+
+pub fn create_pool(num_threads: usize) -> Result<rayon::ThreadPool> {
+    match rayon::ThreadPoolBuilder::new()
+        .num_threads(num_threads)
+        .build()
+        {
+            Err(e) => Err(e.into()),
+            Ok(pool) => Ok(pool)
+        }
+}
+
 #[tauri::command]
 pub fn generate_thumbnails_progressive(
     paths: Vec<String>,
@@ -508,11 +519,18 @@ pub fn generate_thumbnails_progressive(
     if !thumb_cache_dir.exists() {
         fs::create_dir_all(&thumb_cache_dir).map_err(|e| e.to_string())?;
     }
-
+    let pool = create_pool(4).unwrap();
+    
+    
+    
     let app_handle_clone = app_handle.clone();
     let total_count = paths.len();
     let completed_count = Arc::new(AtomicUsize::new(0));
+    
+    
+    pool.install(move ||{
 
+    //});
     thread::spawn(move || {
         let state = app_handle.state::<AppState>();
         let gpu_context = gpu_processing::get_or_init_gpu_context(&state).ok();
@@ -542,7 +560,7 @@ pub fn generate_thumbnails_progressive(
 
         let _ = app_handle_clone.emit("thumbnail-generation-complete", true);
     });
-
+});
     Ok(())
 }
 
